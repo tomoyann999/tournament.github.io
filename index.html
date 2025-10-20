@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tournament Manager — Bracket & Round Robin</title>
+  <style>
+    :root{
+      --bg:#0b0f14;
+      --panel:#121821;
+      --panel-2:#0f141c;
+      --text:#e7eef7;
+      --muted:#97a6ba;
+      --accent:#3aa0ff;
+      --accent-2:#7c5cff;
+      --ok:#19d68a;
+      --warn:#ffb020;
+      --danger:#ff5d6c;
+      --border: #233043;
+      --radius:18px;
+      --radius-sm:12px;
+      --shadow:0 8px 28px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,0.02);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; background:linear-gradient(180deg, #0b0f14, #0d131b 35%, #0b0f14 100%);
+      color:var(--text); font:15px/1.6 system-ui, -apple-system, Segoe UI, Roboto, "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
+    }
+    .wrap{max-width:1200px; padding:28px 18px 80px; margin:0 auto;}
+    header{display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:16px;}
+    .brand{display:flex; align-items:center; gap:12px}
+    .logo{
+      width:42px; height:42px; border-radius:12px; background:linear-gradient(135deg,var(--accent),var(--accent-2));
+      box-shadow: var(--shadow);
+    }
+    h1{font-size:20px; margin:0; letter-spacing:.2px}
+
+    .toolbar{
+      display:grid; grid-template-columns: repeat(12, 1fr); gap:12px; background:var(--panel); padding:14px; border-radius:var(--radius); box-shadow:var(--shadow); border:1px solid var(--border);
+      position:sticky; top:10px; z-index:3;
+    }
+    .toolbar .field{display:flex; flex-direction:column; gap:6px}
+    .toolbar label{font-size:12px; color:var(--muted)}
+    select, input[type=number], input[type=text]{
+      background:var(--panel-2); border:1px solid var(--border); color:var(--text);
+      border-radius:10px; padding:10px 12px; outline:none; width:100%;
+    }
+    select:focus, input:focus{border-color:var(--accent)}
+    .btn{
+      border:none; background: linear-gradient(135deg,var(--accent),var(--accent-2)); color:white; padding:10px 14px; border-radius:12px; cursor:pointer; font-weight:600; letter-spacing:.2px; box-shadow:var(--shadow);
+    }
+    .btn.secondary{background:transparent; border:1px solid var(--border); color:var(--text)}
+    .btn.ghost{background:transparent; color:var(--muted); border:1px dashed var(--border)}
+    .btn.small{padding:6px 10px; border-radius:10px; font-size:12px}
+
+    .grid{display:grid; grid-template-columns: 360px 1fr; gap:18px; margin-top:18px;}
+    @media (max-width: 980px){ .grid{grid-template-columns:1fr} }
+
+    .panel{background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow)}
+    .panel h2{margin:0; padding:16px 16px 10px; font-size:14px; color:var(--muted)}
+    .panel .content{padding:0 16px 16px}
+
+    .team-card{background:var(--panel-2); border:1px solid var(--border); border-radius:14px; padding:12px; margin:12px 0; display:flex; flex-direction:column; gap:8px}
+    .team-top{display:flex; gap:8px; align-items:center}
+    .team-top input{flex:1}
+    .team-actions{display:flex; gap:8px; margin-left:auto}
+    .players{display:grid; grid-template-columns: repeat(2, 1fr); gap:8px}
+    @media (max-width:580px){.players{grid-template-columns:1fr}}
+
+    .hint{color:var(--muted); font-size:12px}
+
+    .stage{min-height:420px; padding:16px}
+    .stage .placeholder{opacity:.8; color:var(--muted); text-align:center; padding:40px 8px}
+
+    .bracket{display:flex; gap:14px; align-items:flex-start; overflow:auto; padding-bottom:14px}
+    .round{min-width:240px}
+    .round h3{font-size:12px; color:var(--muted); margin:8px 0}
+    .match{background:var(--panel-2); border:1px solid var(--border); border-radius:12px; padding:10px; margin:10px 0; display:flex; flex-direction:column; gap:8px}
+    .side{display:grid; grid-template-columns:1fr 60px; gap:8px; align-items:center}
+    .side .name{background:#0e141c; border:1px solid var(--border); border-radius:10px; padding:8px 10px}
+    .side input[type=number]{text-align:center}
+    .meta{display:flex; justify-content:space-between; align-items:center; color:var(--muted); font-size:12px}
+    .winner{border-color:var(--ok)}
+
+    .fixtures{display:grid; gap:12px}
+    .fixture{background:var(--panel-2); border:1px solid var(--border); border-radius:12px; padding:10px; display:grid; grid-template-columns: 1fr 80px 1fr 40px; gap:8px; align-items:center}
+    .fixture .vs{text-align:center; color:var(--muted)}
+    .table{width:100%; border-collapse:collapse; margin-top:12px}
+    .table th,.table td{border-bottom:1px solid var(--border); padding:8px 10px; text-align:left}
+    .table th{color:var(--muted); font-weight:600}
+
+    .footer-note{color:var(--muted); font-size:12px; padding:10px 16px 16px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo"></div>
+        <div>
+          <h1>Tournament Manager</h1>
+          <div class="hint">シングルエリミネーション／総当たり、BO切替、チーム人数可変に対応</div>
+        </div>
+      </div>
+    </header>
+
+    <section class="toolbar">
+      <div class="field" style="grid-column: span 3; min-width:160px">
+        <label>モード</label>
+        <select id="mode">
+          <option value="bracket">シングルエリミネーション</option>
+          <option value="roundrobin">総当たり戦</option>
+        </select>
+      </div>
+      <div class="field" style="grid-column: span 2">
+        <label>チーム数</label>
+        <input id="teamCount" type="number" min="2" max="64" value="8" />
+      </div>
+      <div class="field" style="grid-column: span 2">
+        <label>1チームの人数</label>
+        <input id="teamSize" type="number" min="1" max="10" value="5" />
+      </div>
+      <div class="field" style="grid-column: span 2">
+        <label>試合形式（BO）</label>
+        <select id="bo">
+          <option value="1">BO1</option>
+          <option value="2">BO2</option>
+          <option value="3" selected>BO3</option>
+          <option value="5">BO5</option>
+        </select>
+      </div>
+      <div class="field" style="grid-column: span 3; display:flex; gap:10px; align-items:flex-end">
+        <button id="addTeam" class="btn secondary" title="チームカードを追加">＋ チーム追加</button>
+        <button id="generate" class="btn" title="現在の入力でトーナメント／日程を生成">生成</button>
+        <button id="resetAll" class="btn ghost" title="入力をリセット">リセット</button>
+      </div>
+    </section>
+
+    <section class="grid">
+      <aside class="panel" id="teamsPanel">
+        <h2>チーム編集</h2>
+        <div class="content" id="teams"></div>
+        <div class="footer-note">チーム名と選手名を入力してください。人数を変更すると全チームに反映されます。</div>
+      </aside>
+
+      <main class="panel">
+        <h2>ステージ</h2>
+        <div class="content stage" id="stage">
+          <div class="placeholder">右上の「生成」ボタンでトーナメント表または総当たり日程を作成します。</div>
+        </div>
+      </main>
+    </section>
+  </div>
+
+  <!-- 簡単な使い方（最下部） -->
+  <footer style="background:#0e141c; border-top:1px solid #233043; padding:40px 20px; margin-top:40px; color:#c5d0e0; font-size:14px; line-height:1.8">
+    <div class="wrap" style="max-width:1200px">
+      <h2 style="font-size:16px; margin-bottom:10px; color:#3aa0ff">簡単な使い方</h2>
+      <ol style="margin-left:20px">
+        <li>上部の「モード」から <strong>シングルエリミネーション</strong> または <strong>総当たり戦</strong> を選びます。</li>
+        <li>チーム数・1チームの人数・試合形式（BO1/BO3など）を設定します。</li>
+        <li>左側の「チーム編集」でチーム名と選手名を入力します。人数変更は全チームに反映されます。</li>
+        <li>右上の「生成」ボタンでトーナメントまたは総当たり表を作成します。</li>
+        <li>トーナメント：各試合のスコアを入れて<strong>結果を確定</strong>→勝者が自動で次ラウンドへ。</li>
+        <li>総当たり：各試合のスコアを入れて<strong>確定</strong>→自動で<strong>順位表</strong>（勝・負・得失点差・勝率）を更新します。</li>
+        <li>偶数BO（例：BO2）は引き分け可。同点の場合はそのまま、または「タイ時に勝者決定」で手動決着できます。</li>
+        <li>必要に応じて「＋チーム追加」や「リセット」を使用してください。</li>
+      </ol>
+      <p style="margin-top:20px; font-size:13px; color:#9aa9bd">
+      <br>
+      </p>
+    </div>
+  </footer>
+
+  <script>
+  // ------------------------
+  // State & Utilities
+  // ------------------------
+  const el = (sel, root=document) => root.querySelector(sel);
+  const els = (sel, root=document) => Array.from(root.querySelectorAll(sel));
+  const state = {
+    teams: [], // {id, name, players:[]}
+    bo: 3,
+    mode: 'bracket',
+    teamSize: 5,
+  };
+
+  const uid = () => Math.random().toString(36).slice(2,9);
+
+  function createDefaultTeam(index){
+    return { id: uid(), name: `チーム ${index+1}`, players: Array.from({length: state.teamSize}, (_,i)=>`選手${i+1}`) };
+  }
+
+  function ensureTeamCount(n){
+    while(state.teams.length < n) state.teams.push(createDefaultTeam(state.teams.length));
+    while(state.teams.length > n) state.teams.pop();
+    renderTeams();
+  }
+
+  function setTeamSize(size){
+    state.teamSize = size;
+    state.teams.forEach(t=>{
+      if(t.players.length < size){
+        for(let i=t.players.length; i<size; i++) t.players.push(`選手${i+1}`);
+      }else if(t.players.length > size){
+        t.players = t.players.slice(0,size);
+      }
+    });
+    renderTeams();
+  }
+
+  // ------------------------
+  // Teams Editor
+  // ------------------------
+  const teamsRoot = el('#teams');
+  function renderTeams(){
+    teamsRoot.innerHTML = '';
+    state.teams.forEach((team, idx)=>{
+      const card = document.createElement('div');
+      card.className = 'team-card';
+      card.innerHTML = `
+        <div class="team-top">
+          <input type="text" value="${team.name}" placeholder="チーム名" data-id="${team.id}" class="team-name"/>
+          <div class="team-actions">
+            <button class="btn small secondary move-up" title="上へ">↑</button>
+            <button class="btn small secondary move-down" title="下へ">↓</button>
+            <button class="btn small" data-remove>削除</button>
+          </div>
+        </div>
+        <div class="players">
+          ${team.players.map((p,i)=>`<input type="text" value="${p}" placeholder="選手 ${i+1}" data-id="${team.id}" data-idx="${i}" class="player">`).join('')}
+        </div>
+        <div class="hint">ID: ${team.id}</div>
+      `;
+      // events
+      card.addEventListener('input', (e)=>{
+        const target = e.target;
+        if(target.classList.contains('team-name')){
+          team.name = target.value;
+        }else if(target.classList.contains('player')){
+          const i = +target.dataset.idx; team.players[i] = target.value;
+        }
+      });
+      card.querySelector('[data-remove]')?.addEventListener('click', ()=>{
+        state.teams.splice(idx,1); renderTeams();
+      });
+      card.querySelector('.move-up')?.addEventListener('click', ()=>{
+        if(idx>0){ [state.teams[idx-1], state.teams[idx]] = [state.teams[idx], state.teams[idx-1]]; renderTeams(); }
+      });
+      card.querySelector('.move-down')?.addEventListener('click', ()=>{
+        if(idx<state.teams.length-1){ [state.teams[idx+1], state.teams[idx]] = [state.teams[idx], state.teams[idx+1]]; renderTeams(); }
+      });
+      teamsRoot.appendChild(card);
+    });
+  }
+
+  // Initialize default teams
+  ensureTeamCount(8);
+
+  // ------------------------
+  // Controls
+  // ------------------------
+  el('#teamCount').addEventListener('change', e=> ensureTeamCount(Math.max(2, Math.min(64, +e.target.value||2))));
+  el('#teamSize').addEventListener('change', e=> setTeamSize(Math.max(1, Math.min(10, +e.target.value||1))));
+  el('#bo').addEventListener('change', e=> state.bo = +e.target.value);
+  el('#mode').addEventListener('change', e=> state.mode = e.target.value);
+  el('#addTeam').addEventListener('click', ()=>{ state.teams.push(createDefaultTeam(state.teams.length)); renderTeams(); });
+  el('#resetAll').addEventListener('click', ()=>{ state.teams = []; ensureTeamCount(+el('#teamCount').value||8); setTeamSize(+el('#teamSize').value||5); el('#stage').innerHTML = '<div class="placeholder">右上の「生成」ボタンでトーナメント表または総当たり日程を作成します。</div>'; });
+  el('#generate').addEventListener('click', ()=>{
+    if(state.mode==='bracket') renderBracket(); else renderRoundRobin();
+  });
+
+  // ------------------------
+  // Bracket Generation
+  // ------------------------
+  function nextPow2(n){ let p=1; while(p<n) p<<=1; return p; }
+  function winsNeeded(bo){ return Math.floor(bo/2)+1; }
+
+  function renderBracket(){
+    const teams = state.teams.map(t=>({ id:t.id, name:t.name }));
+    if(teams.length<2){ el('#stage').innerHTML = '<div class="placeholder">チーム数を2以上にしてください。</div>'; return; }
+
+    const size = nextPow2(teams.length);
+    const byes = size - teams.length;
+    const seeded = teams.concat(Array.from({length:byes}, (_,i)=>({id:'bye'+i, name:'BYE'})));
+
+    // Create rounds structure
+    const rounds = [];
+    let current = [];
+    for(let i=0;i<seeded.length;i+=2){ current.push({ a: seeded[i], b: seeded[i+1], scores:{a:0,b:0}, bo: state.bo, winner:null, tid: uid() }); }
+    rounds.push(current);
+
+    let rTeams = current.length;
+    while(rTeams>1){
+      const next = [];
+      for(let i=0;i<rTeams;i+=2){ next.push({ a: null, b: null, scores:{a:0,b:0}, bo: state.bo, winner:null, tid: uid() }); }
+      rounds.push(next); rTeams = next.length;
+    }
+
+    // Render
+    const stage = el('#stage');
+    stage.innerHTML = '';
+    const bracket = document.createElement('div'); bracket.className = 'bracket';
+
+    rounds.forEach((round, rIdx)=>{
+      const col = document.createElement('div'); col.className = 'round';
+      const title = document.createElement('h3');
+      title.textContent = rIdx===rounds.length-1 ? '決勝' : `ラウンド ${rIdx+1}`;
+      col.appendChild(title);
+
+      round.forEach((match, mIdx)=>{
+        const card = document.createElement('div'); card.className = 'match'; card.dataset.round = rIdx; card.dataset.match = mIdx;
+        const need = winsNeeded(state.bo);
+        const side = (key)=>{
+          const t = match[key];
+          const name = t? t.name : '-';
+          const isBye = t && String(t.id).startsWith('bye');
+          return `
+            <div class="side ${match.winner===key?'winner':''}">
+              <div class="name">${name}</div>
+              <input type="number" min="0" max="${state.bo}" value="${match.scores[key]||0}" ${isBye? 'disabled':''} class="score" data-side="${key}">
+            </div>`;
+        };
+        card.innerHTML = `
+          ${side('a')}
+          ${side('b')}
+          <div class="meta">
+            <span>BO${state.bo} ・ 先取 ${need}</span>
+            <div style="display:flex; gap:6px">
+              <button class="btn small secondary" data-tie>タイ時に勝者決定</button>
+              <button class="btn small" data-apply>結果を確定</button>
+            </div>
+          </div>
+        `;
+        col.appendChild(card);
+      });
+      bracket.appendChild(col);
+    });
+
+    stage.appendChild(bracket);
+
+    // Seed BYE winners automatically in R1 and propagate
+    rounds[0].forEach((m, idx)=>{
+      if(m.a && String(m.a.id).startsWith('bye')){ m.winner='b'; }
+      if(m.b && String(m.b.id).startsWith('bye')){ m.winner='a'; }
+      if(m.winner){
+        const adv = getAdvanceTarget(rounds, 0, idx);
+        if(adv){ adv[0][adv[1]] = m[m.winner]; }
+      }
+    });
+    rerenderRound(0);
+
+    // Interaction handlers
+    bracket.addEventListener('input', (e)=>{
+      const card = e.target.closest('.match');
+      if(!card) return; const r = +card.dataset.round, m = +card.dataset.match;
+      const match = rounds[r][m];
+      if(e.target.classList.contains('score')){
+        const side = e.target.dataset.side; match.scores[side] = Math.max(0, Math.min(state.bo, +e.target.value||0));
+      }
+    });
+    bracket.addEventListener('click', (e)=>{
+      const card = e.target.closest('.match'); if(!card) return;
+      const r = +card.dataset.round, m = +card.dataset.match; const match = rounds[r][m];
+      if(e.target.matches('[data-apply]')){
+        const need = winsNeeded(match.bo);
+        const a = match.scores.a|0, b = match.scores.b|0;
+        if(a===b && match.bo%2===0){
+          alert('BO2/BO4 で同点です。右の「タイ時に勝者決定」で勝者を選んでください。');
+          return;
+        }
+        if(a<need && b<need){ alert(`先取${need}に達していません。`); return; }
+        match.winner = (a>b)? 'a':'b';
+        advance(rounds, r, m, match[match.winner]);
+        rerenderRound(r);
+      }
+      if(e.target.matches('[data-tie]')){
+        const choice = prompt('勝ち上がるチームを a または b で入力してください (a/b)\n左側が a、右側が b');
+        if(choice==='a' || choice==='b'){
+          match.winner = choice;
+          advance(rounds, r, m, match[choice]);
+          rerenderRound(r);
+        }
+      }
+    });
+
+    function rerenderRound(rIdx){
+      // Update visual winner highlight and propagate names for already decided next rounds
+      els(`.match[data-round="${rIdx}"]`, bracket).forEach((node, mIdx)=>{
+        const match = rounds[rIdx][mIdx];
+        const sides = els('.side', node);
+        sides.forEach(s=>s.classList.remove('winner'));
+        if(match.winner){ const wi = match.winner==='a'?0:1; sides[wi]?.classList.add('winner'); }
+      });
+      // Repaint next rounds names
+      rounds.forEach((round, i)=>{
+        round.forEach((mat, j)=>{
+          const node = el(`.match[data-round="${i}"][data-match="${j}"]`);
+          if(!node) return;
+          ['a','b'].forEach(side=>{
+            const nameEl = el('.name', el(`.side:nth-child(${side==='a'?1:2})`, node));
+            if(mat[side]) nameEl.textContent = mat[side].name; else nameEl.textContent = '-';
+          });
+        });
+      });
+    }
+
+    function getAdvanceTarget(rounds, rIdx, mIdx){
+      const nextRound = rounds[rIdx+1]; if(!nextRound) return null;
+      const targetMatchIdx = Math.floor(mIdx/2);
+      const targetSide = (mIdx%2===0)? 'a':'b';
+      return [nextRound[targetMatchIdx], targetSide];
+    }
+    function advance(rounds, rIdx, mIdx, team){
+      const adv = getAdvanceTarget(rounds, rIdx, mIdx);
+      if(!adv) return; const [match, side] = adv; match[side] = team; match.scores = {a:0,b:0}; match.winner=null;
+    }
+  }
+
+  // ------------------------
+  // Round Robin Generation
+  // ------------------------
+  function renderRoundRobin(){
+    const teams = state.teams.map(t=>({ id:t.id, name:t.name }));
+    if(teams.length<2){ el('#stage').innerHTML = '<div class="placeholder">チーム数を2以上にしてください。</div>'; return; }
+
+    // If odd number of teams, add a BYE
+    const items = teams.length % 2 === 0 ? teams.slice() : teams.concat({id:'bye', name:'BYE'});
+    const rounds = items.length - 1;
+    const half = items.length / 2;
+
+    // Circle method
+    const schedule = [];
+    let arr = items.slice();
+    for (let r = 0; r < rounds; r++) {
+      const pairings = [];
+      for (let i=0; i<half; i++){
+        const t1 = arr[i], t2 = arr[arr.length-1-i];
+        if(t1.id==='bye' || t2.id==='bye') continue; // skip BYE
+        pairings.push({ a:t1, b:t2, scores:{a:0,b:0}, bo: state.bo, winner:null, rid: r, mid: i });
+      }
+      schedule.push(pairings);
+      // rotate (keep first fixed)
+      arr = [arr[0]].concat([arr[arr.length-1]].concat(arr.slice(1, arr.length-1)));
+    }
+
+    // Render
+    const stage = el('#stage');
+    stage.innerHTML = '';
+
+    const container = document.createElement('div');
+    container.className = 'fixtures';
+
+    schedule.forEach((pairings, rIdx)=>{
+      const title = document.createElement('h3'); title.textContent = `第${rIdx+1}節`;
+      container.appendChild(title);
+      pairings.forEach((m)=>{
+        const row = document.createElement('div'); row.className = 'fixture'; row.dataset.round=rIdx; row.dataset.mid=m.mid;
+        row.innerHTML = `
+          <div class="name">${m.a.name}</div>
+          <div class="vs">vs</div>
+          <div class="name">${m.b.name}</div>
+          <button class="btn small" data-apply>確定</button>
+          <input type="number" class="score" data-side="a" min="0" max="${state.bo}" value="0" style="grid-column:1/2; justify-self:end; width:64px">
+          <input type="number" class="score" data-side="b" min="0" max="${state.bo}" value="0" style="grid-column:3/4; width:64px">
+        `;
+        container.appendChild(row);
+      });
+    });
+
+    // Standings table
+    const tableWrap = document.createElement('div');
+    tableWrap.innerHTML = `
+      <h3 style="margin:6px 0">順位表</h3>
+      <table class="table" id="standings">
+        <thead><tr><th>チーム</th><th>試合</th><th>勝</th><th>負</th><th>得点</th><th>失点</th><th>差</th><th>勝率</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    `;
+
+    stage.appendChild(container);
+    stage.appendChild(tableWrap);
+
+    const stats = Object.fromEntries(teams.map(t=>[t.id,{ team:t, gp:0,w:0,l:0, pf:0, pa:0 }]));
+
+    function updateStandings(){
+      const body = el('#standings tbody');
+      const rows = Object.values(stats)
+        .map(s=>({ ...s, diff: s.pf - s.pa, pct: s.gp? (s.w/s.gp):0 }))
+        .sort((a,b)=> b.w - a.w || (b.pf-b.pa) - (a.pf-a.pa));
+      body.innerHTML = rows.map(r=>`<tr>
+        <td>${r.team.name}</td>
+        <td>${r.gp}</td>
+        <td>${r.w}</td>
+        <td>${r.l}</td>
+        <td>${r.pf}</td>
+        <td>${r.pa}</td>
+        <td>${r.diff}</td>
+        <td>${(r.pct*100).toFixed(1)}%</td>
+      </tr>`).join('');
+    }
+    updateStandings();
+
+    stage.addEventListener('input', (e)=>{
+      if(!e.target.classList.contains('score')) return;
+      const row = e.target.closest('.fixture'); if(!row) return;
+      const val = Math.max(0, Math.min(state.bo, +e.target.value||0));
+      e.target.value = val;
+    });
+
+    stage.addEventListener('click', (e)=>{
+      if(!e.target.matches('[data-apply]')) return;
+      const row = e.target.closest('.fixture');
+      const rIdx = +row.dataset.round; const mid = +row.dataset.mid; const match = schedule[rIdx].find(x=>x.mid===mid);
+      const a = +el('input[data-side="a"]', row).value|0;
+      const b = +el('input[data-side="b"]', row).value|0;
+      const need = winsNeeded(match.bo);
+
+      // BO奇数は先取制、偶数は引き分け許容
+      if(match.bo % 2 === 1){
+        if(a<need && b<need){ alert(`先取${need}に達していません。`); return; }
+        match.winner = (a>b)? 'a':'b';
+      } else {
+        if(a===b){ match.winner = null; }
+        else match.winner = (a>b)? 'a':'b';
+      }
+      match.scores = {a,b};
+
+      // Update stats
+      stats[match.a.id].gp++; stats[match.b.id].gp++;
+      stats[match.a.id].pf += a; stats[match.a.id].pa += b;
+      stats[match.b.id].pf += b; stats[match.b.id].pa += a;
+      if(match.winner==='a'){ stats[match.a.id].w++; stats[match.b.id].l++; }
+      else if(match.winner==='b'){ stats[match.b.id].w++; stats[match.a.id].l++; }
+      // Draw: no W/L increments
+
+      // lock the row
+      els('input.score', row).forEach(inp=> inp.disabled = true);
+      e.target.disabled = true; e.target.textContent = '確定済み';
+
+      updateStandings();
+    });
+  }
+  </script>
+</body>
+</html>
