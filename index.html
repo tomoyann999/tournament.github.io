@@ -168,7 +168,8 @@
         <li>必要に応じて「＋チーム追加」や「リセット」を使用してください。</li>
       </ol>
       <p style="margin-top:20px; font-size:13px; color:#9aa9bd">
-      <br>
+        Visual Studio Codeで本ファイルを保存してブラウザで開くだけで動作します。<br>
+        データ保存（JSON）やOBS連携、PDF出力などの拡張も追加可能です。
       </p>
     </div>
   </footer>
@@ -272,10 +273,15 @@
   });
 
   // ------------------------
+  // Helpers: BOごとの上限
+  // ------------------------
+  function winsNeeded(bo){ return Math.floor(bo/2)+1; }
+  function maxPerSide(bo){ return bo % 2 === 1 ? winsNeeded(bo) : bo; }
+
+  // ------------------------
   // Bracket Generation
   // ------------------------
   function nextPow2(n){ let p=1; while(p<n) p<<=1; return p; }
-  function winsNeeded(bo){ return Math.floor(bo/2)+1; }
 
   function renderBracket(){
     const teams = state.teams.map(t=>({ id:t.id, name:t.name }));
@@ -312,6 +318,7 @@
       round.forEach((match, mIdx)=>{
         const card = document.createElement('div'); card.className = 'match'; card.dataset.round = rIdx; card.dataset.match = mIdx;
         const need = winsNeeded(state.bo);
+        const max = maxPerSide(state.bo);
         const side = (key)=>{
           const t = match[key];
           const name = t? t.name : '-';
@@ -319,7 +326,7 @@
           return `
             <div class="side ${match.winner===key?'winner':''}">
               <div class="name">${name}</div>
-              <input type="number" min="0" max="${state.bo}" value="${match.scores[key]||0}" ${isBye? 'disabled':''} class="score" data-side="${key}">
+              <input type="number" min="0" max="${max}" value="${match.scores[key]||0}" ${isBye? 'disabled':''} class="score" data-side="${key}">
             </div>`;
         };
         card.innerHTML = `
@@ -357,7 +364,9 @@
       if(!card) return; const r = +card.dataset.round, m = +card.dataset.match;
       const match = rounds[r][m];
       if(e.target.classList.contains('score')){
-        const side = e.target.dataset.side; match.scores[side] = Math.max(0, Math.min(state.bo, +e.target.value||0));
+        const limit = maxPerSide(state.bo);
+        const side = e.target.dataset.side; match.scores[side] = Math.max(0, Math.min(limit, +e.target.value||0));
+        e.target.value = match.scores[side];
       }
     });
     bracket.addEventListener('click', (e)=>{
@@ -457,13 +466,14 @@
       container.appendChild(title);
       pairings.forEach((m)=>{
         const row = document.createElement('div'); row.className = 'fixture'; row.dataset.round=rIdx; row.dataset.mid=m.mid;
+        const max = maxPerSide(state.bo);
         row.innerHTML = `
           <div class="name">${m.a.name}</div>
           <div class="vs">vs</div>
           <div class="name">${m.b.name}</div>
           <button class="btn small" data-apply>確定</button>
-          <input type="number" class="score" data-side="a" min="0" max="${state.bo}" value="0" style="grid-column:1/2; justify-self:end; width:64px">
-          <input type="number" class="score" data-side="b" min="0" max="${state.bo}" value="0" style="grid-column:3/4; width:64px">
+          <input type="number" class="score" data-side="a" min="0" max="${max}" value="0" style="grid-column:1/2; justify-self:end; width:64px">
+          <input type="number" class="score" data-side="b" min="0" max="${max}" value="0" style="grid-column:3/4; width:64px">
         `;
         container.appendChild(row);
       });
@@ -504,8 +514,8 @@
 
     stage.addEventListener('input', (e)=>{
       if(!e.target.classList.contains('score')) return;
-      const row = e.target.closest('.fixture'); if(!row) return;
-      const val = Math.max(0, Math.min(state.bo, +e.target.value||0));
+      const limit = maxPerSide(state.bo);
+      const val = Math.max(0, Math.min(limit, +e.target.value||0));
       e.target.value = val;
     });
 
